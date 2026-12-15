@@ -166,6 +166,378 @@ table.t th{background:#f4e8d6;font-weight:800}
 <body>
 <div id="app"><div class="boot">لحظة… بنحمّل الكتاب ☕</div></div>
 <script>
+/* موقع مذاكرة: نظريات التصميم والعمارة الداخلية (1) */
+window.BOOK = { title:'نظريات التصميم والعمارة الداخلية (1)', author:'أ.م.د / أمينة عبدالجواد', parts:[], glossary:[], sortSets:[], orderSets:[], dims:[], extra:[] };
+window.addPart = function(p){ BOOK.parts.push(p); };
+function addChapter(part, ch){
+  let p = BOOK.parts.find(x=>x.id===part.id);
+  if(!p){ p = Object.assign({chapters:[]}, part); BOOK.parts.push(p); }
+  p.chapters.push(ch);
+};
+function addGlossary(g){ BOOK.glossary = BOOK.glossary.concat(g); }
+function addGameData(d){
+  if(d.sortSets) BOOK.sortSets = BOOK.sortSets.concat(d.sortSets);
+  if(d.orderSets) BOOK.orderSets = BOOK.orderSets.concat(d.orderSets);
+  if(d.dims) BOOK.dims = BOOK.dims.concat(d.dims);
+};
+function addQuestions(qs){ BOOK.extra = BOOK.extra.concat(qs); }
+
+const SKEY='nz1-progress-v1';
+function loadP(){
+  let p={};
+  try{ p = JSON.parse(localStorage.getItem(SKEY)) || {}; }catch(e){ p={}; }
+  p.read = p.read || {};           // chapterId -> true
+  p.q = p.q || {right:0, wrong:0, byCh:{}};
+  p.games = p.games || {};         // gameId -> best score
+  p.flash = p.flash || {};         // termKey -> 1 known
+  p.examDate = p.examDate || '';
+  p.exams = p.exams || [];         // {date, score, total}
+  p.lastDay = p.lastDay || '';
+  p.streak = p.streak || 0;
+  return p;
+}
+let P = loadP();
+function saveP(){ try{ localStorage.setItem(SKEY, JSON.stringify(P)); }catch(e){} }
+function touchStreak(){
+  const d = new Date().toISOString().slice(0,10);
+  if(P.lastDay === d) return;
+  const y = new Date(Date.now()-864e5).toISOString().slice(0,10);
+  P.streak = (P.lastDay === y) ? (P.streak||0)+1 : 1;
+  P.lastDay = d; saveP();
+}
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function shuffle(a){ a=a.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+function allChapters(){
+  const out=[];
+  BOOK.parts.forEach(p=>p.chapters.forEach(c=>out.push(Object.assign({partId:p.id, partTitle:p.title, partNum:p.num}, c))));
+  return out;
+}
+function chById(id){ return allChapters().find(c=>c.id===id); }
+function allQuestions(){
+  const out=[];
+  allChapters().forEach(c=>{
+    (c.questions||[]).forEach(q=>out.push(Object.assign({chId:c.id, chTitle:c.title, partId:c.partId, src:'chapter'}, q)));
+  });
+  (BOOK.extra||[]).forEach(q=>out.push(Object.assign({src:'bank'}, q)));
+  return out;
+}
+function allTerms(){
+  const out=[];
+  allChapters().forEach(c=>(c.terms||[]).forEach(t=>out.push(Object.assign({chId:c.id}, t))));
+  return out;
+}
+function pct(a,b){ return b? Math.round(a*100/b):0; }
+
+/* ---------------- shell ---------------- */
+const TABS = [
+  ['#/','الرئيسية','🏠'],
+  ['#/learn','الشرح','📖'],
+  ['#/games','الألعاب','🎮'],
+  ['#/bank','الأسئلة','🎯'],
+  ['#/tools','أدوات','🧰']
+];
+function nav(active){
+  const links = TABS.map(([h,t,ic])=>`<a href="${h}" class="${active===h?'on':''}">${ic} ${t}</a>`).join('');
+  return `<header class="top"><div class="top-in">
+    <a href="#/" class="brand"><span class="logo">📐</span><span>نظريات التصميم والعمارة الداخلية<small>الفرقة الأولى · 2026/2027</small></span></a>
+    <nav class="tabs">${links}<a href="#/exam" class="${active==='#/exam'?'on':''}">📝 امتحان</a></nav>
+  </div></header>`;
+}
+function foot(){
+  return `<footer>موقع مذاكرة مبني على كتاب «نظريات التصميم والعمارة الداخلية (1)» — إعداد أ.م.د / أمينة عبدالجواد · قسم التصميم الداخلي والأثاث · الفرقة الأولى 2026/2027 · <a href="#/about">عن الموقع</a></footer>`;
+}
+function page(active, html){
+  document.getElementById('app').innerHTML = nav(active) + `<div class="wrap">${html}</div>` + foot();
+  window.scrollTo({top:0,behavior:'instant'});
+}
+
+/* ---------------- home ---------------- */
+function viewHome(){
+  touchStreak();
+  const chs = allChapters();
+  const readN = chs.filter(c=>P.read[c.id]).length;
+  const qs = allQuestions();
+  const answered = Object.values(P.q.byCh).reduce((a,b)=>a+(b.n||0),0);
+  const right = Object.values(P.q.byCh).reduce((a,b)=>a+(b.r||0),0);
+  const parts = BOOK.parts.map(p=>`
+    <div class="card partcard">
+      <div class="ic">${p.icon||'📘'}</div>
+      <div style="flex:1">
+        <div class="small muted">${esc(p.num)}</div>
+        <h3 style="margin:0">${esc(p.title)}</h3>
+        <div class="small muted">${p.chapters.length} فصل · ${p.chapters.reduce((a,c)=>a+(c.questions||[]).length,0)} سؤال</div>
+        <div class="chlist">
+          ${p.chapters.map(c=>`<a class="chitem ${P.read[c.id]?'done':''}" href="#/learn/${c.id}"><span class="t">${esc(c.title)}</span><span class="small muted">${esc(c.num)}</span></a>`).join('')}
+        </div>
+      </div>
+    </div>`).join('');
+  const html = `
+  <section class="hero">
+    <div class="kicker">موقع المذاكرة الكامل</div>
+    <h1>نظريات التصميم والعمارة الداخلية (1)</h1>
+    <p class="lead">كل فصل مشروح بالتفصيل بمستوى سنة أولى، ألعاب بتشرح الكتاب فعلاً مش تسلية، وبنك أسئلة كبير بيسألك بنفس طريقة الامتحان. والكوميديا موجودة، بس المعلومة مظبوطة زي الكتاب.</p>
+    <div class="row">
+      <a class="btn accent" href="#/learn">📖 ابدأ الشرح</a>
+      <a class="btn teal" href="#/exam">📝 امتحان تجريبي</a>
+      <a class="btn ghost" href="#/games">🎮 العب واتعلم</a>
+    </div>
+  </section>
+  <div class="statgrid">
+    <div class="stat"><b>${chs.length}</b><span>فصل</span></div>
+    <div class="stat"><b>${qs.length}</b><span>سؤال في البنك</span></div>
+    <div class="stat"><b>${readN}/${chs.length}</b><span>فصول قريتها</span></div>
+    <div class="stat"><b>${answered? pct(right,answered)+'%':'—'}</b><span>دقة إجاباتك (${answered} سؤال)</span></div>
+    <div class="stat"><b>${P.streak||0}</b><span>يوم متتابع 🔥</span></div>
+  </div>
+  <div class="card" style="margin-bottom:16px">
+    <div class="row" style="justify-content:space-between">
+      <div><b>تقدّمك في الكتاب</b><div class="small muted">${readN} من ${chs.length} فصل خلصتهم</div></div>
+      <div class="small muted">${pct(readN,chs.length)}%</div>
+    </div>
+    <div class="bar" style="margin-top:10px"><i style="width:${pct(readN,chs.length)}%"></i></div>
+  </div>
+  <h2>الأبواب</h2>
+  <div class="grid" style="margin-bottom:20px">${parts}</div>
+  <div class="card">
+    <h3>لو معاك امتحان قريب</h3>
+    <p class="small muted">حدّد تاريخ الامتحان والموقع هيعمللك خطة مذاكرة على الأيام اللي فاضلة.</p>
+    <div class="row">
+      <input type="date" id="examdate" value="${esc(P.examDate)}" style="padding:10px;border-radius:12px;border:1px solid var(--line);font:inherit">
+      <button class="btn sm" data-act="set-exam">احفظ التاريخ</button>
+      <a class="btn sm ghost" href="#/tools">خطة المذاكرة</a>
+    </div>
+    <div id="examcount" class="small" style="margin-top:8px"></div>
+  </div>`;
+  page('#/', html);
+  const d = P.examDate? Math.ceil((new Date(P.examDate)-new Date())/864e5) : null;
+  const ec = document.getElementById('examcount');
+  if(ec) ec.textContent = (d==null)? '' : (d>=0? `فاضل ${d} يوم على الامتحان. نفس عميق، وابدأ من الباب اللي بتخاف منه.` : 'التاريخ اللي اخترته عدّى — غيّره لو عندك موعد جديد.');
+  const b = document.querySelector('[data-act="set-exam"]');
+  if(b) b.onclick = ()=>{ P.examDate = document.getElementById('examdate').value; saveP(); viewHome(); };
+}
+
+/* ---------------- learn ---------------- */
+function viewLearn(){
+  const html = `<h1 style="margin-top:22px">الشرح</h1>
+  <p class="lead muted">كل فصل فيه: الفكرة في سطر، شرح مفصّل، كلام الكتاب اللي بيتسأل عليه، أمثلة من التصميم الداخلي، الأرقام اللي لازم تحفظها، وفخ الامتحان.</p>
+  ${BOOK.parts.map(p=>`
+    <div class="card" style="margin-bottom:16px">
+      <div class="partcard">
+        <div class="ic">${p.icon||'📘'}</div>
+        <div style="flex:1">
+          <div class="small muted">${esc(p.num)}</div>
+          <h2 style="margin:0">${esc(p.title)}</h2>
+          <p class="small muted">${esc(p.intro||'')}</p>
+          <div class="chlist">
+            ${p.chapters.map(c=>`<a class="chitem ${P.read[c.id]?'done':''}" href="#/learn/${c.id}">
+              <span><span class="t">${esc(c.title)}</span><div class="small muted">${esc(c.oneLiner||'')}</div></span>
+              <span class="small muted">${esc(c.num)}</span></a>`).join('')}
+          </div>
+        </div>
+      </div>
+    </div>`).join('')}`;
+  page('#/learn', html);
+}
+
+function viewChapter(id){
+  const c = chById(id);
+  if(!c){ location.hash='#/learn'; return; }
+  const idx = allChapters().indexOf(c);
+  const prev = allChapters()[idx-1], next = allChapters()[idx+1];
+  const secs = (c.sections||[]).map(s=>`<div class="sec">
+      <h3>${esc(s.h)}</h3>
+      ${(s.p||[]).map(t=>`<p>${esc(t)}</p>`).join('')}
+      ${s.list? `<ul>${s.list.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:''}
+      ${s.table? `<table class="t"><thead><tr>${s.table[0].map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${s.table.slice(1).map(r=>`<tr>${r.map(x=>`<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table>`:''}
+    </div>`).join('');
+  const quotes = (c.quotes||[]).map(q=>`<div class="quote"><b>${esc(q.src||'كلام الكتاب')}</b>${esc(q.text)}</div>`).join('');
+  const nums = (c.numbers&&c.numbers.length)? `<h3>أرقام لازم تتحفظ</h3><div class="nums">${c.numbers.map(n=>`<div class="num"><b>${esc(n.value)}</b><span>${esc(n.label)}</span></div>`).join('')}</div>`:'';
+  const terms = (c.terms&&c.terms.length)? `<h3>مصطلحات الفصل</h3><table class="t"><thead><tr><th>عربي</th><th>English</th><th>يعني إيه</th></tr></thead><tbody>${c.terms.map(t=>`<tr><td><b>${esc(t.ar)}</b></td><td>${esc(t.en)}</td><td>${esc(t.def)}</td></tr>`).join('')}</tbody></table>`:'';
+  const ex = (c.examples&&c.examples.length)? `<h3>أمثلة من التصميم الداخلي</h3><ul>${c.examples.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:'';
+  const html = `
+  <div class="crumbs"><a href="#/learn">الشرح</a> › ${esc(c.partNum)} › ${esc(c.num)}</div>
+  <div class="chhead">
+    <div class="row" style="justify-content:space-between">
+      <div><div class="small muted">${esc(c.partNum)} · ${esc(c.num)}</div><h1 style="margin:4px 0">${esc(c.title)}</h1>
+      <div class="small">${esc(c.en||'')}</div></div>
+      <span class="chip ${P.read[c.id]?'teal':''}">${P.read[c.id]?'✓ مقروء':'لسه'}</span>
+    </div>
+    <p style="margin-top:12px"><b>الفكرة في سطر:</b> ${esc(c.oneLiner||'')}</p>
+    ${c.story? `<div class="fun">🎬 ${esc(c.story)}</div>`:''}
+  </div>
+  <div class="card" style="margin-top:16px">
+    ${secs}
+    ${quotes}
+    ${ex}
+    ${nums}
+    ${c.trap? `<div class="trap"><b>فخ الامتحان:</b> ${esc(c.trap)}</div>`:''}
+    ${c.fun? `<div class="fun">😄 ${esc(c.fun)}</div>`:''}
+    ${terms}
+    <hr class="sep">
+    <div class="row">
+      <button class="btn ${P.read[c.id]?'ghost':'accent'}" data-act="mark-read">${P.read[c.id]?'✓ خلصته (إلغاء)':'خلصت الفصل ✓'}</button>
+      <a class="btn ghost" href="#/bank/${c.id}">🎯 حل أسئلة الفصل (${(c.questions||[]).length})</a>
+      <a class="btn ghost" href="#/games">🎮 العب على الفصل</a>
+    </div>
+  </div>
+  <div class="navch">
+    ${prev? `<a class="btn ghost sm" href="#/learn/${prev.id}">← ${esc(prev.title)}</a>`:'<span></span>'}
+    ${next? `<a class="btn ghost sm" href="#/learn/${next.id}">${esc(next.title)} →</a>`:'<span></span>'}
+  </div>`;
+  page('#/learn', html);
+  const b = document.querySelector('[data-act="mark-read"]');
+  if(b) b.onclick = ()=>{ if(P.read[c.id]) delete P.read[c.id]; else { P.read[c.id]=true; touchStreak(); } saveP(); viewChapter(c.id); };
+}
+
+/* ---------------- tools ---------------- */
+function viewTools(){
+  const terms = allTerms();
+  const known = terms.filter(t=>P.flash[t.ar]).length;
+  const html = `<h1 style="margin-top:22px">أدوات المذاكرة</h1>
+  <div class="grid g3">
+    <a class="card gamecard" href="#/flash"><span class="ic">🃏</span><b>كروت المصطلحات</b><span class="small muted">${known}/${terms.length} مصطلح عرفتهم</span></a>
+    <a class="card gamecard" href="#/cheat"><span class="ic">🧾</span><b>ورقة الأرقام</b><span class="small muted">كل المقاسات والأرقام في صفحة واحدة</span></a>
+    <a class="card gamecard" href="#/glossary"><span class="ic">📚</span><b>بنك المصطلحات</b><span class="small muted">عربي ↔ إنجليزي مع الشرح</span></a>
+    <a class="card gamecard" href="#/plan"><span class="ic">🗓️</span><b>خطة مذاكرة</b><span class="small muted">قسمة الفصول على الأيام الفاضلة</span></a>
+    <a class="card gamecard" href="#/progress"><span class="ic">📊</span><b>تقدّمي</b><span class="small muted">إيه اللي قوي وإيه اللي محتاج مراجعة</span></a>
+    <a class="card gamecard" href="#/search"><span class="ic">🔎</span><b>بحث في الكتاب</b><span class="small muted">دوّر على أي مصطلح أو معلومة</span></a>
+  </div>`;
+  page('#/tools', html);
+}
+
+function viewGlossary(){
+  const terms = allTerms().sort((a,b)=>a.ar.localeCompare(b.ar,'ar'));
+  const html = `<h1 style="margin-top:22px">بنك المصطلحات</h1>
+  <p class="muted">${terms.length} مصطلح من كل أبواب الكتاب.</p>
+  <div class="card"><table class="t"><thead><tr><th>عربي</th><th>English</th><th>الشرح</th><th>الفصل</th></tr></thead><tbody>
+  ${terms.map(t=>`<tr><td><b>${esc(t.ar)}</b></td><td>${esc(t.en||'')}</td><td>${esc(t.def||'')}</td><td class="small muted">${esc((chById(t.chId)||{}).title||'')}</td></tr>`).join('')}
+  </tbody></table></div>`;
+  page('#/tools', html);
+}
+
+function viewCheat(){
+  const rows = [];
+  allChapters().forEach(c=>(c.numbers||[]).forEach(n=>rows.push({v:n.value,l:n.label,n:n.note||'',ch:c.title})));
+  const html = `<h1 style="margin-top:22px">ورقة الأرقام 🧾</h1>
+  <p class="muted">كل رقم في الكتاب في صفحة واحدة. ذاكرها قبل الامتحان بساعة.</p>
+  <div class="card"><table class="t"><thead><tr><th>الرقم</th><th>إيه ده</th><th>ملاحظة</th><th>الفصل</th></tr></thead><tbody>
+  ${rows.map(r=>`<tr><td><b style="color:var(--teal)">${esc(r.v)}</b></td><td>${esc(r.l)}</td><td class="small">${esc(r.n)}</td><td class="small muted">${esc(r.ch)}</td></tr>`).join('')}
+  </tbody></table></div>`;
+  page('#/tools', html);
+}
+
+function viewFlash(){
+  const terms = shuffle(allTerms());
+  const html = `<h1 style="margin-top:22px">كروت المصطلحات 🃏</h1>
+  <p class="muted">اضغط الكارت تشوف المعنى. «عرفتها» بتشيلها من اللفة الجاية.</p>
+  <div class="card">
+    <div class="row" style="justify-content:space-between"><span class="small muted" id="fcpos"></span><span class="small muted">اتعرف: <b id="fcknown">0</b></span></div>
+    <div class="flash" id="flash"><div class="inner">
+      <div class="face"><div><div class="small muted">المصطلح</div><div id="fcfront" style="font-family:Cairo,sans-serif;font-weight:900;font-size:1.5rem"></div></div></div>
+      <div class="face back"><div><div class="small muted" id="fcen"></div><div id="fcback" style="font-size:1.02rem"></div></div></div>
+    </div></div>
+    <div class="row" style="justify-content:center">
+      <button class="btn ghost sm" data-act="prev">← السابق</button>
+      <button class="btn sm" data-act="flip">اقلب الكارت</button>
+      <button class="btn teal sm" data-act="know">عرفتها ✓</button>
+      <button class="btn ghost sm" data-act="next">التالي →</button>
+    </div>
+  </div>`;
+  page('#/tools', html);
+  let i=0, shown=0;
+  const el = id=>document.getElementById(id);
+  function draw(){
+    const t = terms[i]; if(!t) return;
+    el('fcfront').textContent = t.ar; el('fcen').textContent = t.en||''; el('fcback').textContent = t.def||'';
+    el('fcpos').textContent = `${i+1} / ${terms.length}`;
+    el('fcknown').textContent = shown;
+    document.getElementById('flash').classList.remove('on');
+  }
+  document.querySelector('[data-act="flip"]').onclick = ()=>document.getElementById('flash').classList.toggle('on');
+  document.querySelector('[data-act="next"]').onclick = ()=>{ i=(i+1)%terms.length; draw(); };
+  document.querySelector('[data-act="prev"]').onclick = ()=>{ i=(i-1+terms.length)%terms.length; draw(); };
+  document.querySelector('[data-act="know"]').onclick = ()=>{ P.flash[terms[i].ar]=1; shown++; saveP(); i=(i+1)%terms.length; draw(); };
+  draw();
+}
+
+function viewSearch(){
+  const html = `<h1 style="margin-top:22px">بحث في الكتاب 🔎</h1>
+  <div class="row"><input id="q" placeholder="اكتب كلمة… مثلاً: التوازن، الأرجونوميكس، 80 سم" style="flex:1;padding:13px 16px;border-radius:14px;border:1px solid var(--line);font:inherit">
+  <button class="btn" data-act="go">دوّر</button></div>
+  <div id="res" style="margin-top:16px"></div>`;
+  page('#/tools', html);
+  const run = ()=>{
+    const q = document.getElementById('q').value.trim();
+    const box = document.getElementById('res');
+    if(q.length<2){ box.innerHTML=''; return; }
+    const hits=[];
+    allChapters().forEach(c=>{
+      const text = [c.title, c.oneLiner, (c.sections||[]).map(s=>s.h+' '+(s.p||[]).join(' ')+' '+(s.list||[]).join(' ')).join(' '), (c.terms||[]).map(t=>t.ar+' '+t.en+' '+t.def).join(' ')].join(' ');
+      if(text.includes(q)){
+        let snip='';
+        const idx = text.indexOf(q);
+        snip = text.slice(Math.max(0,idx-90), idx+160);
+        hits.push({c, snip});
+      }
+    });
+    box.innerHTML = hits.length? hits.map(h=>`<div class="card" style="margin-bottom:10px"><a href="#/learn/${h.c.id}"><b>${esc(h.c.title)}</b></a><div class="small muted">${esc(h.c.partNum)}</div><div class="small">…${esc(h.snip)}…</div></div>`).join('') : '<div class="card">مفيش نتيجة. جرّب كلمة أقصر أو مرادف تاني.</div>';
+  };
+  document.querySelector('[data-act="go"]').onclick = run;
+  document.getElementById('q').onkeydown = e=>{ if(e.key==='Enter') run(); };
+}
+
+function viewPlan(){
+  const chs = allChapters();
+  const days = P.examDate? Math.max(1, Math.ceil((new Date(P.examDate)-new Date())/864e5)) : 7;
+  const per = Math.ceil(chs.length/days);
+  let out='';
+  for(let d=0; d<Math.min(days,14); d++){
+    const group = chs.slice(d*per,(d+1)*per);
+    if(!group.length) break;
+    out += `<div class="card" style="margin-bottom:10px"><b>اليوم ${d+1}</b> <span class="small muted">(${group.length} فصل)</span><ul>${group.map(c=>`<li><a href="#/learn/${c.id}">${esc(c.title)}</a>${P.read[c.id]?' ✓':''}</li>`).join('')}</ul></div>`;
+  }
+  const html = `<h1 style="margin-top:22px">خطة مذاكرة 🗓️</h1>
+  <p class="muted">${P.examDate? `فاضل ${days} يوم على الامتحان اللي حددته.`:'مفيش تاريخ امتحان محدد — الخطة على 7 أيام. <a href="#/">حدّد التاريخ من الرئيسية</a>.'}</p>
+  <div class="card" style="margin-bottom:14px"><b>طريقة الشغل على كل يوم:</b><ol><li>اقرا شرح الفصل (10 دقايق).</li><li>العب لعبة على نفس الفصل (5 دقايق).</li><li>حل أسئلة الفصل (10 دقايق).</li><li>سجّل غلطاتك في ورقة واحدة، وراجعها تاني يوم.</li></ol></div>
+  ${out}`;
+  page('#/tools', html);
+}
+
+function viewProgress(){
+  const chs = allChapters();
+  const rows = chs.map(c=>{
+    const st = P.q.byCh[c.id]||{r:0,n:0};
+    return {c, acc: st.n? pct(st.r,st.n):null, n:st.n};
+  }).sort((a,b)=>(a.acc==null?101:a.acc)-(b.acc==null?101:b.acc));
+  const exams = (P.exams||[]).slice(-6).reverse();
+  const html = `<h1 style="margin-top:22px">تقدّمي 📊</h1>
+  <div class="statgrid">
+    <div class="stat"><b>${chs.filter(c=>P.read[c.id]).length}/${chs.length}</b><span>فصول مقروءة</span></div>
+    <div class="stat"><b>${Object.values(P.q.byCh).reduce((a,b)=>a+(b.n||0),0)}</b><span>سؤال محلول</span></div>
+    <div class="stat"><b>${P.streak||0}</b><span>يوم متتابع</span></div>
+  </div>
+  <div class="card" style="margin-bottom:14px"><h3>أضعف الفصول</h3>
+  <table class="t"><thead><tr><th>الفصل</th><th>دقة الإجابة</th><th>أسئلة محلولة</th><th></th></tr></thead><tbody>
+  ${rows.slice(0,8).map(r=>`<tr><td>${esc(r.c.title)}</td><td>${r.acc==null?'—':r.acc+'%'}</td><td>${r.n}</td><td><a class="small" href="#/learn/${r.c.id}">راجع</a></td></tr>`).join('')}
+  </tbody></table></div>
+  <div class="card"><h3>آخر الامتحانات</h3>
+  ${exams.length? `<table class="t"><thead><tr><th>التاريخ</th><th>الدرجة</th></tr></thead><tbody>${exams.map(e=>`<tr><td>${esc(e.date)}</td><td>${e.score}/${e.total}</td></tr>`).join('')}</tbody></table>`:'<p class="small muted">لسه مفيش امتحان. <a href="#/exam">ابدأ واحد</a>.</p>'}
+  </div>`;
+  page('#/tools', html);
+}
+
+function viewAbout(){
+  const html = `<h1 style="margin-top:22px">عن الموقع</h1>
+  <div class="card">
+  <p>الموقع ده ملخّص وشرح لكتاب <b>«نظريات التصميم والعمارة الداخلية (1)»</b> — إعداد أ.م.د / أمينة عبدالجواد، قسم التصميم الداخلي والأثاث، الفرقة الأولى، 2026/2027.</p>
+  <p>الشرح مكتوب بمستوى طالب سنة أولى، والمعلومات متطابقة مع الكتاب. الأسئلة والألعاب من إعداد الموقع.</p>
+  <p class="small muted">المحتوى للمذاكرة الشخصية. الكتاب الأصلي هو المرجع عند أي اختلاف.</p>
+  </div>`;
+  page('', html);
+}
+
+</script>
+<script>
 /* الباب الأول: مدخل عام لنظريات التصميم الداخلي */
 addChapter({id:'p1', num:'الباب الأول', title:'مدخل عام لنظريات التصميم الداخلي', icon:'🧭',
   intro:'يعرّفك إيه هو التصميم الداخلي، وليه هو مش ديكور، وإيه أهدافه، وإيه علاقته بالتخصصات التانية.'}, {
@@ -886,378 +1258,6 @@ function runExam(qs){
       </div>`).join('')}`;
     window.scrollTo({top:0,behavior:'smooth'});
   }
-}
-
-</script>
-<script>
-/* موقع مذاكرة: نظريات التصميم والعمارة الداخلية (1) */
-window.BOOK = { title:'نظريات التصميم والعمارة الداخلية (1)', author:'أ.م.د / أمينة عبدالجواد', parts:[], glossary:[], sortSets:[], orderSets:[], dims:[], extra:[] };
-window.addPart = function(p){ BOOK.parts.push(p); };
-function addChapter(part, ch){
-  let p = BOOK.parts.find(x=>x.id===part.id);
-  if(!p){ p = Object.assign({chapters:[]}, part); BOOK.parts.push(p); }
-  p.chapters.push(ch);
-};
-function addGlossary(g){ BOOK.glossary = BOOK.glossary.concat(g); }
-function addGameData(d){
-  if(d.sortSets) BOOK.sortSets = BOOK.sortSets.concat(d.sortSets);
-  if(d.orderSets) BOOK.orderSets = BOOK.orderSets.concat(d.orderSets);
-  if(d.dims) BOOK.dims = BOOK.dims.concat(d.dims);
-};
-function addQuestions(qs){ BOOK.extra = BOOK.extra.concat(qs); }
-
-const SKEY='nz1-progress-v1';
-function loadP(){
-  let p={};
-  try{ p = JSON.parse(localStorage.getItem(SKEY)) || {}; }catch(e){ p={}; }
-  p.read = p.read || {};           // chapterId -> true
-  p.q = p.q || {right:0, wrong:0, byCh:{}};
-  p.games = p.games || {};         // gameId -> best score
-  p.flash = p.flash || {};         // termKey -> 1 known
-  p.examDate = p.examDate || '';
-  p.exams = p.exams || [];         // {date, score, total}
-  p.lastDay = p.lastDay || '';
-  p.streak = p.streak || 0;
-  return p;
-}
-let P = loadP();
-function saveP(){ try{ localStorage.setItem(SKEY, JSON.stringify(P)); }catch(e){} }
-function touchStreak(){
-  const d = new Date().toISOString().slice(0,10);
-  if(P.lastDay === d) return;
-  const y = new Date(Date.now()-864e5).toISOString().slice(0,10);
-  P.streak = (P.lastDay === y) ? (P.streak||0)+1 : 1;
-  P.lastDay = d; saveP();
-}
-function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-function shuffle(a){ a=a.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
-function allChapters(){
-  const out=[];
-  BOOK.parts.forEach(p=>p.chapters.forEach(c=>out.push(Object.assign({partId:p.id, partTitle:p.title, partNum:p.num}, c))));
-  return out;
-}
-function chById(id){ return allChapters().find(c=>c.id===id); }
-function allQuestions(){
-  const out=[];
-  allChapters().forEach(c=>{
-    (c.questions||[]).forEach(q=>out.push(Object.assign({chId:c.id, chTitle:c.title, partId:c.partId, src:'chapter'}, q)));
-  });
-  (BOOK.extra||[]).forEach(q=>out.push(Object.assign({src:'bank'}, q)));
-  return out;
-}
-function allTerms(){
-  const out=[];
-  allChapters().forEach(c=>(c.terms||[]).forEach(t=>out.push(Object.assign({chId:c.id}, t))));
-  return out;
-}
-function pct(a,b){ return b? Math.round(a*100/b):0; }
-
-/* ---------------- shell ---------------- */
-const TABS = [
-  ['#/','الرئيسية','🏠'],
-  ['#/learn','الشرح','📖'],
-  ['#/games','الألعاب','🎮'],
-  ['#/bank','الأسئلة','🎯'],
-  ['#/tools','أدوات','🧰']
-];
-function nav(active){
-  const links = TABS.map(([h,t,ic])=>`<a href="${h}" class="${active===h?'on':''}">${ic} ${t}</a>`).join('');
-  return `<header class="top"><div class="top-in">
-    <a href="#/" class="brand"><span class="logo">📐</span><span>نظريات التصميم والعمارة الداخلية<small>الفرقة الأولى · 2026/2027</small></span></a>
-    <nav class="tabs">${links}<a href="#/exam" class="${active==='#/exam'?'on':''}">📝 امتحان</a></nav>
-  </div></header>`;
-}
-function foot(){
-  return `<footer>موقع مذاكرة مبني على كتاب «نظريات التصميم والعمارة الداخلية (1)» — إعداد أ.م.د / أمينة عبدالجواد · قسم التصميم الداخلي والأثاث · الفرقة الأولى 2026/2027 · <a href="#/about">عن الموقع</a></footer>`;
-}
-function page(active, html){
-  document.getElementById('app').innerHTML = nav(active) + `<div class="wrap">${html}</div>` + foot();
-  window.scrollTo({top:0,behavior:'instant'});
-}
-
-/* ---------------- home ---------------- */
-function viewHome(){
-  touchStreak();
-  const chs = allChapters();
-  const readN = chs.filter(c=>P.read[c.id]).length;
-  const qs = allQuestions();
-  const answered = Object.values(P.q.byCh).reduce((a,b)=>a+(b.n||0),0);
-  const right = Object.values(P.q.byCh).reduce((a,b)=>a+(b.r||0),0);
-  const parts = BOOK.parts.map(p=>`
-    <div class="card partcard">
-      <div class="ic">${p.icon||'📘'}</div>
-      <div style="flex:1">
-        <div class="small muted">${esc(p.num)}</div>
-        <h3 style="margin:0">${esc(p.title)}</h3>
-        <div class="small muted">${p.chapters.length} فصل · ${p.chapters.reduce((a,c)=>a+(c.questions||[]).length,0)} سؤال</div>
-        <div class="chlist">
-          ${p.chapters.map(c=>`<a class="chitem ${P.read[c.id]?'done':''}" href="#/learn/${c.id}"><span class="t">${esc(c.title)}</span><span class="small muted">${esc(c.num)}</span></a>`).join('')}
-        </div>
-      </div>
-    </div>`).join('');
-  const html = `
-  <section class="hero">
-    <div class="kicker">موقع المذاكرة الكامل</div>
-    <h1>نظريات التصميم والعمارة الداخلية (1)</h1>
-    <p class="lead">كل فصل مشروح بالتفصيل بمستوى سنة أولى، ألعاب بتشرح الكتاب فعلاً مش تسلية، وبنك أسئلة كبير بيسألك بنفس طريقة الامتحان. والكوميديا موجودة، بس المعلومة مظبوطة زي الكتاب.</p>
-    <div class="row">
-      <a class="btn accent" href="#/learn">📖 ابدأ الشرح</a>
-      <a class="btn teal" href="#/exam">📝 امتحان تجريبي</a>
-      <a class="btn ghost" href="#/games">🎮 العب واتعلم</a>
-    </div>
-  </section>
-  <div class="statgrid">
-    <div class="stat"><b>${chs.length}</b><span>فصل</span></div>
-    <div class="stat"><b>${qs.length}</b><span>سؤال في البنك</span></div>
-    <div class="stat"><b>${readN}/${chs.length}</b><span>فصول قريتها</span></div>
-    <div class="stat"><b>${answered? pct(right,answered)+'%':'—'}</b><span>دقة إجاباتك (${answered} سؤال)</span></div>
-    <div class="stat"><b>${P.streak||0}</b><span>يوم متتابع 🔥</span></div>
-  </div>
-  <div class="card" style="margin-bottom:16px">
-    <div class="row" style="justify-content:space-between">
-      <div><b>تقدّمك في الكتاب</b><div class="small muted">${readN} من ${chs.length} فصل خلصتهم</div></div>
-      <div class="small muted">${pct(readN,chs.length)}%</div>
-    </div>
-    <div class="bar" style="margin-top:10px"><i style="width:${pct(readN,chs.length)}%"></i></div>
-  </div>
-  <h2>الأبواب</h2>
-  <div class="grid" style="margin-bottom:20px">${parts}</div>
-  <div class="card">
-    <h3>لو معاك امتحان قريب</h3>
-    <p class="small muted">حدّد تاريخ الامتحان والموقع هيعمللك خطة مذاكرة على الأيام اللي فاضلة.</p>
-    <div class="row">
-      <input type="date" id="examdate" value="${esc(P.examDate)}" style="padding:10px;border-radius:12px;border:1px solid var(--line);font:inherit">
-      <button class="btn sm" data-act="set-exam">احفظ التاريخ</button>
-      <a class="btn sm ghost" href="#/tools">خطة المذاكرة</a>
-    </div>
-    <div id="examcount" class="small" style="margin-top:8px"></div>
-  </div>`;
-  page('#/', html);
-  const d = P.examDate? Math.ceil((new Date(P.examDate)-new Date())/864e5) : null;
-  const ec = document.getElementById('examcount');
-  if(ec) ec.textContent = (d==null)? '' : (d>=0? `فاضل ${d} يوم على الامتحان. نفس عميق، وابدأ من الباب اللي بتخاف منه.` : 'التاريخ اللي اخترته عدّى — غيّره لو عندك موعد جديد.');
-  const b = document.querySelector('[data-act="set-exam"]');
-  if(b) b.onclick = ()=>{ P.examDate = document.getElementById('examdate').value; saveP(); viewHome(); };
-}
-
-/* ---------------- learn ---------------- */
-function viewLearn(){
-  const html = `<h1 style="margin-top:22px">الشرح</h1>
-  <p class="lead muted">كل فصل فيه: الفكرة في سطر، شرح مفصّل، كلام الكتاب اللي بيتسأل عليه، أمثلة من التصميم الداخلي، الأرقام اللي لازم تحفظها، وفخ الامتحان.</p>
-  ${BOOK.parts.map(p=>`
-    <div class="card" style="margin-bottom:16px">
-      <div class="partcard">
-        <div class="ic">${p.icon||'📘'}</div>
-        <div style="flex:1">
-          <div class="small muted">${esc(p.num)}</div>
-          <h2 style="margin:0">${esc(p.title)}</h2>
-          <p class="small muted">${esc(p.intro||'')}</p>
-          <div class="chlist">
-            ${p.chapters.map(c=>`<a class="chitem ${P.read[c.id]?'done':''}" href="#/learn/${c.id}">
-              <span><span class="t">${esc(c.title)}</span><div class="small muted">${esc(c.oneLiner||'')}</div></span>
-              <span class="small muted">${esc(c.num)}</span></a>`).join('')}
-          </div>
-        </div>
-      </div>
-    </div>`).join('')}`;
-  page('#/learn', html);
-}
-
-function viewChapter(id){
-  const c = chById(id);
-  if(!c){ location.hash='#/learn'; return; }
-  const idx = allChapters().indexOf(c);
-  const prev = allChapters()[idx-1], next = allChapters()[idx+1];
-  const secs = (c.sections||[]).map(s=>`<div class="sec">
-      <h3>${esc(s.h)}</h3>
-      ${(s.p||[]).map(t=>`<p>${esc(t)}</p>`).join('')}
-      ${s.list? `<ul>${s.list.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:''}
-      ${s.table? `<table class="t"><thead><tr>${s.table[0].map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${s.table.slice(1).map(r=>`<tr>${r.map(x=>`<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table>`:''}
-    </div>`).join('');
-  const quotes = (c.quotes||[]).map(q=>`<div class="quote"><b>${esc(q.src||'كلام الكتاب')}</b>${esc(q.text)}</div>`).join('');
-  const nums = (c.numbers&&c.numbers.length)? `<h3>أرقام لازم تتحفظ</h3><div class="nums">${c.numbers.map(n=>`<div class="num"><b>${esc(n.value)}</b><span>${esc(n.label)}</span></div>`).join('')}</div>`:'';
-  const terms = (c.terms&&c.terms.length)? `<h3>مصطلحات الفصل</h3><table class="t"><thead><tr><th>عربي</th><th>English</th><th>يعني إيه</th></tr></thead><tbody>${c.terms.map(t=>`<tr><td><b>${esc(t.ar)}</b></td><td>${esc(t.en)}</td><td>${esc(t.def)}</td></tr>`).join('')}</tbody></table>`:'';
-  const ex = (c.examples&&c.examples.length)? `<h3>أمثلة من التصميم الداخلي</h3><ul>${c.examples.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:'';
-  const html = `
-  <div class="crumbs"><a href="#/learn">الشرح</a> › ${esc(c.partNum)} › ${esc(c.num)}</div>
-  <div class="chhead">
-    <div class="row" style="justify-content:space-between">
-      <div><div class="small muted">${esc(c.partNum)} · ${esc(c.num)}</div><h1 style="margin:4px 0">${esc(c.title)}</h1>
-      <div class="small">${esc(c.en||'')}</div></div>
-      <span class="chip ${P.read[c.id]?'teal':''}">${P.read[c.id]?'✓ مقروء':'لسه'}</span>
-    </div>
-    <p style="margin-top:12px"><b>الفكرة في سطر:</b> ${esc(c.oneLiner||'')}</p>
-    ${c.story? `<div class="fun">🎬 ${esc(c.story)}</div>`:''}
-  </div>
-  <div class="card" style="margin-top:16px">
-    ${secs}
-    ${quotes}
-    ${ex}
-    ${nums}
-    ${c.trap? `<div class="trap"><b>فخ الامتحان:</b> ${esc(c.trap)}</div>`:''}
-    ${c.fun? `<div class="fun">😄 ${esc(c.fun)}</div>`:''}
-    ${terms}
-    <hr class="sep">
-    <div class="row">
-      <button class="btn ${P.read[c.id]?'ghost':'accent'}" data-act="mark-read">${P.read[c.id]?'✓ خلصته (إلغاء)':'خلصت الفصل ✓'}</button>
-      <a class="btn ghost" href="#/bank/${c.id}">🎯 حل أسئلة الفصل (${(c.questions||[]).length})</a>
-      <a class="btn ghost" href="#/games">🎮 العب على الفصل</a>
-    </div>
-  </div>
-  <div class="navch">
-    ${prev? `<a class="btn ghost sm" href="#/learn/${prev.id}">← ${esc(prev.title)}</a>`:'<span></span>'}
-    ${next? `<a class="btn ghost sm" href="#/learn/${next.id}">${esc(next.title)} →</a>`:'<span></span>'}
-  </div>`;
-  page('#/learn', html);
-  const b = document.querySelector('[data-act="mark-read"]');
-  if(b) b.onclick = ()=>{ if(P.read[c.id]) delete P.read[c.id]; else { P.read[c.id]=true; touchStreak(); } saveP(); viewChapter(c.id); };
-}
-
-/* ---------------- tools ---------------- */
-function viewTools(){
-  const terms = allTerms();
-  const known = terms.filter(t=>P.flash[t.ar]).length;
-  const html = `<h1 style="margin-top:22px">أدوات المذاكرة</h1>
-  <div class="grid g3">
-    <a class="card gamecard" href="#/flash"><span class="ic">🃏</span><b>كروت المصطلحات</b><span class="small muted">${known}/${terms.length} مصطلح عرفتهم</span></a>
-    <a class="card gamecard" href="#/cheat"><span class="ic">🧾</span><b>ورقة الأرقام</b><span class="small muted">كل المقاسات والأرقام في صفحة واحدة</span></a>
-    <a class="card gamecard" href="#/glossary"><span class="ic">📚</span><b>بنك المصطلحات</b><span class="small muted">عربي ↔ إنجليزي مع الشرح</span></a>
-    <a class="card gamecard" href="#/plan"><span class="ic">🗓️</span><b>خطة مذاكرة</b><span class="small muted">قسمة الفصول على الأيام الفاضلة</span></a>
-    <a class="card gamecard" href="#/progress"><span class="ic">📊</span><b>تقدّمي</b><span class="small muted">إيه اللي قوي وإيه اللي محتاج مراجعة</span></a>
-    <a class="card gamecard" href="#/search"><span class="ic">🔎</span><b>بحث في الكتاب</b><span class="small muted">دوّر على أي مصطلح أو معلومة</span></a>
-  </div>`;
-  page('#/tools', html);
-}
-
-function viewGlossary(){
-  const terms = allTerms().sort((a,b)=>a.ar.localeCompare(b.ar,'ar'));
-  const html = `<h1 style="margin-top:22px">بنك المصطلحات</h1>
-  <p class="muted">${terms.length} مصطلح من كل أبواب الكتاب.</p>
-  <div class="card"><table class="t"><thead><tr><th>عربي</th><th>English</th><th>الشرح</th><th>الفصل</th></tr></thead><tbody>
-  ${terms.map(t=>`<tr><td><b>${esc(t.ar)}</b></td><td>${esc(t.en||'')}</td><td>${esc(t.def||'')}</td><td class="small muted">${esc((chById(t.chId)||{}).title||'')}</td></tr>`).join('')}
-  </tbody></table></div>`;
-  page('#/tools', html);
-}
-
-function viewCheat(){
-  const rows = [];
-  allChapters().forEach(c=>(c.numbers||[]).forEach(n=>rows.push({v:n.value,l:n.label,n:n.note||'',ch:c.title})));
-  const html = `<h1 style="margin-top:22px">ورقة الأرقام 🧾</h1>
-  <p class="muted">كل رقم في الكتاب في صفحة واحدة. ذاكرها قبل الامتحان بساعة.</p>
-  <div class="card"><table class="t"><thead><tr><th>الرقم</th><th>إيه ده</th><th>ملاحظة</th><th>الفصل</th></tr></thead><tbody>
-  ${rows.map(r=>`<tr><td><b style="color:var(--teal)">${esc(r.v)}</b></td><td>${esc(r.l)}</td><td class="small">${esc(r.n)}</td><td class="small muted">${esc(r.ch)}</td></tr>`).join('')}
-  </tbody></table></div>`;
-  page('#/tools', html);
-}
-
-function viewFlash(){
-  const terms = shuffle(allTerms());
-  const html = `<h1 style="margin-top:22px">كروت المصطلحات 🃏</h1>
-  <p class="muted">اضغط الكارت تشوف المعنى. «عرفتها» بتشيلها من اللفة الجاية.</p>
-  <div class="card">
-    <div class="row" style="justify-content:space-between"><span class="small muted" id="fcpos"></span><span class="small muted">اتعرف: <b id="fcknown">0</b></span></div>
-    <div class="flash" id="flash"><div class="inner">
-      <div class="face"><div><div class="small muted">المصطلح</div><div id="fcfront" style="font-family:Cairo,sans-serif;font-weight:900;font-size:1.5rem"></div></div></div>
-      <div class="face back"><div><div class="small muted" id="fcen"></div><div id="fcback" style="font-size:1.02rem"></div></div></div>
-    </div></div>
-    <div class="row" style="justify-content:center">
-      <button class="btn ghost sm" data-act="prev">← السابق</button>
-      <button class="btn sm" data-act="flip">اقلب الكارت</button>
-      <button class="btn teal sm" data-act="know">عرفتها ✓</button>
-      <button class="btn ghost sm" data-act="next">التالي →</button>
-    </div>
-  </div>`;
-  page('#/tools', html);
-  let i=0, shown=0;
-  const el = id=>document.getElementById(id);
-  function draw(){
-    const t = terms[i]; if(!t) return;
-    el('fcfront').textContent = t.ar; el('fcen').textContent = t.en||''; el('fcback').textContent = t.def||'';
-    el('fcpos').textContent = `${i+1} / ${terms.length}`;
-    el('fcknown').textContent = shown;
-    document.getElementById('flash').classList.remove('on');
-  }
-  document.querySelector('[data-act="flip"]').onclick = ()=>document.getElementById('flash').classList.toggle('on');
-  document.querySelector('[data-act="next"]').onclick = ()=>{ i=(i+1)%terms.length; draw(); };
-  document.querySelector('[data-act="prev"]').onclick = ()=>{ i=(i-1+terms.length)%terms.length; draw(); };
-  document.querySelector('[data-act="know"]').onclick = ()=>{ P.flash[terms[i].ar]=1; shown++; saveP(); i=(i+1)%terms.length; draw(); };
-  draw();
-}
-
-function viewSearch(){
-  const html = `<h1 style="margin-top:22px">بحث في الكتاب 🔎</h1>
-  <div class="row"><input id="q" placeholder="اكتب كلمة… مثلاً: التوازن، الأرجونوميكس، 80 سم" style="flex:1;padding:13px 16px;border-radius:14px;border:1px solid var(--line);font:inherit">
-  <button class="btn" data-act="go">دوّر</button></div>
-  <div id="res" style="margin-top:16px"></div>`;
-  page('#/tools', html);
-  const run = ()=>{
-    const q = document.getElementById('q').value.trim();
-    const box = document.getElementById('res');
-    if(q.length<2){ box.innerHTML=''; return; }
-    const hits=[];
-    allChapters().forEach(c=>{
-      const text = [c.title, c.oneLiner, (c.sections||[]).map(s=>s.h+' '+(s.p||[]).join(' ')+' '+(s.list||[]).join(' ')).join(' '), (c.terms||[]).map(t=>t.ar+' '+t.en+' '+t.def).join(' ')].join(' ');
-      if(text.includes(q)){
-        let snip='';
-        const idx = text.indexOf(q);
-        snip = text.slice(Math.max(0,idx-90), idx+160);
-        hits.push({c, snip});
-      }
-    });
-    box.innerHTML = hits.length? hits.map(h=>`<div class="card" style="margin-bottom:10px"><a href="#/learn/${h.c.id}"><b>${esc(h.c.title)}</b></a><div class="small muted">${esc(h.c.partNum)}</div><div class="small">…${esc(h.snip)}…</div></div>`).join('') : '<div class="card">مفيش نتيجة. جرّب كلمة أقصر أو مرادف تاني.</div>';
-  };
-  document.querySelector('[data-act="go"]').onclick = run;
-  document.getElementById('q').onkeydown = e=>{ if(e.key==='Enter') run(); };
-}
-
-function viewPlan(){
-  const chs = allChapters();
-  const days = P.examDate? Math.max(1, Math.ceil((new Date(P.examDate)-new Date())/864e5)) : 7;
-  const per = Math.ceil(chs.length/days);
-  let out='';
-  for(let d=0; d<Math.min(days,14); d++){
-    const group = chs.slice(d*per,(d+1)*per);
-    if(!group.length) break;
-    out += `<div class="card" style="margin-bottom:10px"><b>اليوم ${d+1}</b> <span class="small muted">(${group.length} فصل)</span><ul>${group.map(c=>`<li><a href="#/learn/${c.id}">${esc(c.title)}</a>${P.read[c.id]?' ✓':''}</li>`).join('')}</ul></div>`;
-  }
-  const html = `<h1 style="margin-top:22px">خطة مذاكرة 🗓️</h1>
-  <p class="muted">${P.examDate? `فاضل ${days} يوم على الامتحان اللي حددته.`:'مفيش تاريخ امتحان محدد — الخطة على 7 أيام. <a href="#/">حدّد التاريخ من الرئيسية</a>.'}</p>
-  <div class="card" style="margin-bottom:14px"><b>طريقة الشغل على كل يوم:</b><ol><li>اقرا شرح الفصل (10 دقايق).</li><li>العب لعبة على نفس الفصل (5 دقايق).</li><li>حل أسئلة الفصل (10 دقايق).</li><li>سجّل غلطاتك في ورقة واحدة، وراجعها تاني يوم.</li></ol></div>
-  ${out}`;
-  page('#/tools', html);
-}
-
-function viewProgress(){
-  const chs = allChapters();
-  const rows = chs.map(c=>{
-    const st = P.q.byCh[c.id]||{r:0,n:0};
-    return {c, acc: st.n? pct(st.r,st.n):null, n:st.n};
-  }).sort((a,b)=>(a.acc==null?101:a.acc)-(b.acc==null?101:b.acc));
-  const exams = (P.exams||[]).slice(-6).reverse();
-  const html = `<h1 style="margin-top:22px">تقدّمي 📊</h1>
-  <div class="statgrid">
-    <div class="stat"><b>${chs.filter(c=>P.read[c.id]).length}/${chs.length}</b><span>فصول مقروءة</span></div>
-    <div class="stat"><b>${Object.values(P.q.byCh).reduce((a,b)=>a+(b.n||0),0)}</b><span>سؤال محلول</span></div>
-    <div class="stat"><b>${P.streak||0}</b><span>يوم متتابع</span></div>
-  </div>
-  <div class="card" style="margin-bottom:14px"><h3>أضعف الفصول</h3>
-  <table class="t"><thead><tr><th>الفصل</th><th>دقة الإجابة</th><th>أسئلة محلولة</th><th></th></tr></thead><tbody>
-  ${rows.slice(0,8).map(r=>`<tr><td>${esc(r.c.title)}</td><td>${r.acc==null?'—':r.acc+'%'}</td><td>${r.n}</td><td><a class="small" href="#/learn/${r.c.id}">راجع</a></td></tr>`).join('')}
-  </tbody></table></div>
-  <div class="card"><h3>آخر الامتحانات</h3>
-  ${exams.length? `<table class="t"><thead><tr><th>التاريخ</th><th>الدرجة</th></tr></thead><tbody>${exams.map(e=>`<tr><td>${esc(e.date)}</td><td>${e.score}/${e.total}</td></tr>`).join('')}</tbody></table>`:'<p class="small muted">لسه مفيش امتحان. <a href="#/exam">ابدأ واحد</a>.</p>'}
-  </div>`;
-  page('#/tools', html);
-}
-
-function viewAbout(){
-  const html = `<h1 style="margin-top:22px">عن الموقع</h1>
-  <div class="card">
-  <p>الموقع ده ملخّص وشرح لكتاب <b>«نظريات التصميم والعمارة الداخلية (1)»</b> — إعداد أ.م.د / أمينة عبدالجواد، قسم التصميم الداخلي والأثاث، الفرقة الأولى، 2026/2027.</p>
-  <p>الشرح مكتوب بمستوى طالب سنة أولى، والمعلومات متطابقة مع الكتاب. الأسئلة والألعاب من إعداد الموقع.</p>
-  <p class="small muted">المحتوى للمذاكرة الشخصية. الكتاب الأصلي هو المرجع عند أي اختلاف.</p>
-  </div>`;
-  page('', html);
 }
 
 </script>
