@@ -37,7 +37,10 @@ function touchStreak(){
   P.streak = (P.lastDay === y) ? (P.streak||0)+1 : 1;
   P.lastDay = d; saveP();
 }
-function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function esc(s){
+  var t = String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  return t.replace(/(?<![0-9\u200e])([0-9]+(?:\s*[-\u2013\u2014\/]\s*[0-9]+)+)/g, '\u200e$1\u200e');
+}
 function shuffle(a){ a=a.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
 function allChapters(){
   const out=[];
