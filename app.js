@@ -489,8 +489,8 @@ function viewGameDims(){
     const mid = Math.round((d.min+d.max)/2);
     document.getElementById('gd').innerHTML = `<div class="row" style="justify-content:space-between"><span class="pill">${i+1}/${dims.length}</span><span class="small muted">${score} نقطة</span></div>
       <h3 style="margin:12px 0">${esc(d.label)}</h3>
-      <div class="center"><div class="big" id="gval" style="color:var(--teal)">${mid} ${esc(d.unit||'سم')}</div></div>
-      <input class="slider" type="range" id="grange" min="${d.min}" max="${d.max}" value="${mid}" step="${d.step||1}">
+      <div class="center"><div class="big" id="gval" dir="ltr" style="color:var(--teal)">${mid} ${esc(d.unit||'سم')}</div></div>
+      <div dir="ltr"><input class="slider" type="range" id="grange" min="${d.min}" max="${d.max}" value="${mid}" step="${d.step||1}"></div>
       <div class="row" style="justify-content:space-between" class="small muted"><span class="small muted">${d.min}</span><span class="small muted">${d.max}</span></div>
       <div class="row" style="margin-top:12px"><button class="btn" id="gok">تأكيد</button></div>
       <div id="gfb"></div>`;
